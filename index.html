@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>Тайна старого дома</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #000;
+    font-family: Georgia, serif;
+    color: #d0c0a0;
+    -webkit-user-select: none;
+    user-select: none;
+    overscroll-behavior: none;
+  }
+  canvas#game {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: #000;
+    touch-action: none;
+  }
+  #intro, #gameover, #card {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(0,0,0,0.92);
+    z-index: 100;
+    padding: 20px;
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    text-align: center;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: manipulation;
+  }
+  #intro h1, #card h1 {
+    font-size: 28px;
+    color: #c89060;
+    margin-bottom: 18px;
+    text-shadow: 0 0 20px rgba(200,140,80,0.5);
+  }
+  #intro p, #card p {
+    font-size: 15px;
+    line-height: 1.55;
+    max-width: 500px;
+    margin-bottom: 14px;
+    color: #b0a080;
+  }
+  #gameover h2 {
+    font-size: 32px;
+    color: #c03030;
+    margin-bottom: 18px;
+    text-shadow: 0 0 20px rgba(200,40,40,0.6);
+  }
+  button {
+    padding: 16px 36px;
+    font-size: 18px;
+    background: #4a3020;
+    color: #f0d0a0;
+    border: 2px solid #8a6040;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: Georgia, serif;
+    margin-top: 14px;
+    touch-action: manipulation;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-user-select: none;
+    user-select: none;
+    min-width: 180px;
+    min-height: 54px;
+  }
+  button:active {
+    background: #6a4030;
+    box-shadow: 0 0 20px rgba(200,140,80,0.4);
+    transform: scale(0.97);
+  }
+  .hidden { display: none !important; }
+  #hud {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    z-index: 5;
+    background: rgba(0,0,0,0.5);
+    padding: 8px 14px;
+    border-radius: 4px;
+    border: 1px solid #5a4030;
+    font-size: 14px;
+    color: #d0b080;
+    pointer-events: none;
+  }
+  #minimap {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    right: 10px;
+    background: rgba(0,0,0,0.6);
+    border: 2px solid #5a4030;
+    border-radius: 4px;
+    z-index: 5;
+    image-rendering: pixelated;
+    width: 120px;
+    height: 120px;
+    pointer-events: none;
+  }
+  #touch-controls {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 220px;
+    z-index: 10;
+    pointer-events: none;
+    display: none;
+  }
+  #joystick {
+    position: absolute;
+    left: 30px;
+    bottom: max(30px, env(safe-area-inset-bottom));
+    width: 140px;
+    height: 140px;
+    border-radius: 50%;
+    background: rgba(80, 60, 40, 0.3);
+    border: 3px solid rgba(180, 140, 90, 0.5);
+    pointer-events: auto;
+    touch-action: none;
+  }
+  #joystick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 60px;
+    height: 60px;
+    margin-left: -30px;
+    margin-top: -30px;
+    border-radius: 50%;
+    background: rgba(200, 160, 100, 0.7);
+    border: 2px solid rgba(255, 220, 150, 0.9);
+    box-shadow: 0 0 15px rgba(255, 200, 100, 0.5);
+    pointer-events: none;
+    will-change: transform;
+  }
+  @media (hover: none) and (pointer: coarse) {
+    #touch-controls.show { display: block; }
+    #minimap { width: 90px; height: 90px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="hud">Артефакты: <span id="counter">0</span> / 5</div>
+<canvas id="minimap" width="120" height="120"></canvas>
+<canvas id="game"></canvas>
+
+<div id="touch-controls">
+  <div id="joystick">
+    <div id="joystick-knob"></div>
+  </div>
+</div>
+
+<div id="intro">
+  <h1>🕯️ Тайна старого дома 🕯️</h1>
+  <p>Саша, ты пробрался в заброшенный особняк на окраине города. По легенде, здесь спрятаны 5 древних артефактов. Но в темноте бродит нечто...</p>
+  <p>🎯 <b>Цель:</b> найти все 5 артефактов и сбежать через дверь, которая откроется в дальней части дома.</p>
+  <p>🎮 <b>Управление:</b> WASD или стрелки на компьютере, джойстик на смартфоне.</p>
+  <p>⚠️ Не дай монстрам тебя поймать!</p>
+  <button id="startBtn" type="button">🚪 Войти</button>
+</div>
+
+<div id="gameover" class="hidden">
+  <h2>💀 Тебя поймали...</h2>
+  <p>Но ты слышишь шёпот: «Попробуй ещё раз...»</p>
+  <button id="respawnBtn" type="button">🔄 Возродиться</button>
+</div>
+
+<div id="card" class="hidden">
+  <h1>🎂 С Днём Рождения, Саша! 🎂</h1>
+  <p>Ты прошёл испытание и раскрыл тайну старого дома!</p>
+  <p>Пусть в новом году жизни тебе всегда хватает смелости идти в темноту, света — чтобы находить путь, и удачи — чтобы убегать от всех монстров. 🌟</p>
+  <p style="color:#c89060; font-style:italic;">— твой дядя Юра при активном участии Аришки ❤️</p>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+// === КАНВАС ===
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+let W = window.innerWidth;
+let H = window.innerHeight;
+
+function resizeCanvas() {
+  const vv = window.visualViewport;
+  W = vv ? vv.width  : window.innerWidth;
+  H = vv ? vv.height : window.innerHeight;
+  canvas.width  = Math.floor(W * DPR);
+  canvas.height = Math.floor(H * DPR);
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 250));
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', resizeCanvas);
+}
+
+document.addEventListener('gesturestart',  (e) => e.preventDefault());
+document.addEventListener('gesturechange', (e) => e.preventDefault());
+
+let lastTouchEnd = 0;
+canvas.addEventListener('touchend', (e) => {
+  const now = Date.now();
+  if (now - lastTouchEnd <= 300) e.preventDefault();
+  lastTouchEnd = now;
+}, {passive: false});
+
+// === КАРТА ===
+const TILE = 32;
+const mapStr = [
+  "########################################",
+  "#.....#......#........#................#",
+  "#.....#......#........#.......#........#",
+  "#.....#...............#.......#........#",
+  "#.....#......#........#.......#........#",
+  "#.....#......#........#.......#........#",
+  "#............#................#...#....#",
+  "#.....#......#........#.......#...#....#",
+  "#.....#......#........#.......#...#....#",
+  "###.###....###.####.###.....###...######",
+  "#.....#....#......#.#.........#........#",
+  "#.....#....#......#.#.........#........#",
+  "#.....#....#......#.#.........#........#",
+  "#.....######......#.#.........######...#",
+  "#.................#.#..................#",
+  "#.....######......#.#.........######...#",
+  "#.....#....#......#.#.........#........#",
+  "#.....#....#........#.........#........#",
+  "#.....#....##########.....#####........#",
+  "#.....#....#..............#............#",
+  "###.###....#....######....#....#########",
+  "#......................................#",
+  "#.....######....##.###....######.......#",
+  "#.....#....#....#....#....#....#.......#",
+  "#.....#....#....#....#....#....#.......#",
+  "#.....#....######....######....#.......#",
+  "#.....#........................#.......#",
+  "#.....##########.#######.#######.......#",
+  "#................#.....................#",
+  "#.....####.#.....#.....#.####..........#",
+  "#..........#.....#.....#...............#",
+  "#.....#....#.....#.....#....#..........#",
+  "########################################"
+];
+const MAP_W = mapStr[0].length;
+const MAP_H = mapStr.length;
+
+function tileAt(x, y) {
+  if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return '#';
+  return mapStr[y][x];
+}
+function isWall(px, py) {
+  return tileAt(Math.floor(px/TILE), Math.floor(py/TILE)) === '#';
+}
+function isWallCircle(cx, cy, r) {
+  const points = [
+    [cx - r, cy], [cx + r, cy],
+    [cx, cy - r], [cx, cy + r],
+    [cx - r*0.7, cy - r*0.7], [cx + r*0.7, cy - r*0.7],
+    [cx - r*0.7, cy + r*0.7], [cx + r*0.7, cy + r*0.7]
+  ];
+  for (const [px, py] of points) {
+    if (isWall(px, py)) return true;
+  }
+  return false;
+}
+
+const floorTiles = [];
+for (let y = 0; y < MAP_H; y++) {
+  for (let x = 0; x < MAP_W; x++) {
+    if (mapStr[y][x] !== '#') floorTiles.push({x, y});
+  }
+}
+// === АУДИО ===
+let audioCtx = null;
+function initAudio() {
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(()=>{});
+    }
+    const buffer = audioCtx.createBuffer(1, 1, 22050);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(audioCtx.destination);
+    src.start(0);
+  } catch (e) {}
+}
+
+function playTone(freq, dur, type='sine', vol=0.2) {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch(e){}
+}
+
+function soundPickup() {
+  playTone(660, 0.1, 'triangle', 0.2);
+  setTimeout(() => playTone(880, 0.15, 'triangle', 0.2), 80);
+}
+function soundDoorAppear() {
+  playTone(220, 0.3, 'sawtooth', 0.15);
+  setTimeout(() => playTone(440, 0.4, 'sine', 0.2), 200);
+}
+function soundCaught() {
+  playTone(120, 0.4, 'sawtooth', 0.3);
+  setTimeout(() => playTone(60, 0.6, 'square', 0.25), 200);
+}
+function soundEnemyGrowl() {
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  try {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(80, audioCtx.currentTime);
+    osc.frequency.linearRampToValueAtTime(50, audioCtx.currentTime + 0.5);
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.5);
+  } catch(e){}
+}
+function soundWin() {
+  [523, 659, 784, 1047].forEach((f, i) => {
+    setTimeout(() => playTone(f, 0.3, 'triangle', 0.2), i * 150);
+  });
+}
+
+// === ИГРОК ===
+const player = { x: 0, y: 0, r: 10, speed: 2.2, alive: true };
+
+function findFreeSpot(awayFromX, awayFromY, minDist) {
+  for (let i = 0; i < 200; i++) {
+    const t = floorTiles[Math.floor(Math.random() * floorTiles.length)];
+    const px = t.x * TILE + TILE/2;
+    const py = t.y * TILE + TILE/2;
+    if (awayFromX !== undefined) {
+      const d = Math.hypot(px - awayFromX, py - awayFromY);
+      if (d < minDist) continue;
+    }
+    return {x: px, y: py};
+  }
+  const t = floorTiles[0];
+  return {x: t.x*TILE+TILE/2, y: t.y*TILE+TILE/2};
+}
+
+let artifacts = [];
+function spawnArtifacts() {
+  artifacts = [];
+  for (let i = 0; i < 5; i++) {
+    const spot = findFreeSpot(player.x, player.y, 200);
+    artifacts.push({x: spot.x, y: spot.y, taken: false, phase: Math.random()*Math.PI*2});
+  }
+}
+
+let door = null;
+function spawnDoor() {
+  const spot = findFreeSpot(player.x, player.y, 400);
+  door = {x: spot.x, y: spot.y};
+  soundDoorAppear();
+}
+
+let enemies = [];
+function spawnEnemies(count) {
+  enemies = [];
+  for (let i = 0; i < count; i++) {
+    const spot = findFreeSpot(player.x, player.y, 350);
+    enemies.push({
+      x: spot.x, y: spot.y,
+      r: 11,
+      speed: 1.1 + Math.random()*0.4,
+      active: true,
+      dir: Math.random()*Math.PI*2,
+      changeTimer: 0,
+      growlTimer: Math.random()*200
+    });
+  }
+}
+
+// === ВВОД С КЛАВИАТУРЫ ===
+const keys = {};
+document.addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault();
+});
+document.addEventListener('keyup', e => {
+  keys[e.key.toLowerCase()] = false;
+});
+
+// === СОСТОЯНИЕ ===
+let state = 'intro';
+let flicker = 0;
+let deaths = 0;
+
+const joyAnalog = { active: false, x: 0, y: 0 };
+function resetJoystickKeys() {
+  joyAnalog.active = false;
+  joyAnalog.x = 0;
+  joyAnalog.y = 0;
+  const knob = document.getElementById('joystick-knob');
+  if (knob) knob.style.transform = 'translate(0,0)';
+}
+
+function startGame() {
+  initAudio();
+  document.getElementById('intro').classList.add('hidden');
+  document.getElementById('gameover').classList.add('hidden');
+  document.getElementById('card').classList.add('hidden');
+
+  const spot = findFreeSpot();
+  player.x = spot.x;
+  player.y = spot.y;
+  player.alive = true;
+
+  spawnArtifacts();
+  spawnEnemies(4);
+  door = null;
+
+  state = 'playing';
+  updateCounter();
+}
+
+function respawn() {
+  initAudio();
+  deaths++;
+  document.getElementById('gameover').classList.add('hidden');
+  const spot = findFreeSpot();
+  player.x = spot.x;
+  player.y = spot.y;
+  player.alive = true;
+  enemies.forEach(e => {
+    const s = findFreeSpot(player.x, player.y, 400);
+    e.x = s.x; e.y = s.y;
+  });
+  state = 'playing';
+}
+
+function gameOver() {
+  state = 'dead';
+  player.alive = false;
+  resetJoystickKeys();
+  soundCaught();
+  document.getElementById('gameover').classList.remove('hidden');
+}
+
+function win() {
+  state = 'won';
+  resetJoystickKeys();
+  soundWin();
+  document.getElementById('card').classList.remove('hidden');
+}
+
+function updateCounter() {
+  const got = artifacts.filter(a => a.taken).length;
+  document.getElementById('counter').textContent = got;
+}
+
+// === ОБНОВЛЕНИЕ ===
+function update() {
+  if (state !== 'playing') return;
+  flicker += 0.05;
+
+  let dx = 0, dy = 0;
+  if (keys['w'] || keys['arrowup']) dy -= 1;
+  if (keys['s'] || keys['arrowdown']) dy += 1;
+  if (keys['a'] || keys['arrowleft']) dx -= 1;
+  if (keys['d'] || keys['arrowright']) dx += 1;
+
+  if (joyAnalog.active) {
+    dx = joyAnalog.x;
+    dy = joyAnalog.y;
+  } else if (dx && dy) {
+    dx *= 0.707; dy *= 0.707;
+  }
+
+  const nx = player.x + dx * player.speed;
+  if (!isWallCircle(nx, player.y, player.r)) player.x = nx;
+  const ny = player.y + dy * player.speed;
+  if (!isWallCircle(player.x, ny, player.r)) player.y = ny;
+
+  artifacts.forEach(a => {
+    if (a.taken) return;
+    a.phase += 0.05;
+    if (Math.hypot(a.x - player.x, a.y - player.y) < player.r + 12) {
+      a.taken = true;
+      soundPickup();
+      updateCounter();
+      if (artifacts.every(x => x.taken) && !door) spawnDoor();
+    }
+  });
+
+  if (door) {
+    if (Math.hypot(door.x - player.x, door.y - player.y) < player.r + 16) {
+      win();
+      return;
+    }
+  }
+
+  enemies.forEach(e => {
+    if (!e.active) return;
+    e.growlTimer--;
+    if (e.growlTimer <= 0) {
+      const dist = Math.hypot(e.x - player.x, e.y - player.y);
+      if (dist < 300) soundEnemyGrowl();
+      e.growlTimer = 300 + Math.random() * 400;
+    }
+    const distToPlayer = Math.hypot(e.x - player.x, e.y - player.y);
+    let tdx, tdy;
+    if (distToPlayer < 200) {
+      tdx = player.x - e.x;
+      tdy = player.y - e.y;
+      const len = Math.hypot(tdx, tdy) || 1;
+      tdx /= len; tdy /= len;
+    } else {
+      e.changeTimer--;
+      if (e.changeTimer <= 0) {
+        e.dir = Math.random() * Math.PI * 2;
+        e.changeTimer = 60 + Math.random() * 120;
+      }
+      tdx = Math.cos(e.dir);
+      tdy = Math.sin(e.dir);
+    }
+    const enx = e.x + tdx * e.speed;
+    if (!isWallCircle(enx, e.y, e.r)) e.x = enx;
+    else e.dir = Math.random() * Math.PI * 2;
+    const eny = e.y + tdy * e.speed;
+    if (!isWallCircle(e.x, eny, e.r)) e.y = eny;
+    else e.dir = Math.random() * Math.PI * 2;
+
+    if (Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r) {
+      gameOver();
+    }
+  });
+}
+// === ОТРИСОВКА ===
+function draw() {
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+
+  const camX = player.x - W/2;
+  const camY = player.y - H/2;
+  const lightR = 180 + Math.sin(flicker)*8;
+
+  const x0 = Math.max(0, Math.floor(camX/TILE));
+  const y0 = Math.max(0, Math.floor(camY/TILE));
+  const x1 = Math.min(MAP_W, Math.ceil((camX+W)/TILE));
+  const y1 = Math.min(MAP_H, Math.ceil((camY+H)/TILE));
+
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const sx = x*TILE - camX;
+      const sy = y*TILE - camY;
+      if (mapStr[y][x] === '#') {
+        ctx.fillStyle = '#3a2818';
+        ctx.fillRect(sx, sy, TILE, TILE);
+        ctx.strokeStyle = '#1a0e08';
+        ctx.strokeRect(sx, sy, TILE, TILE);
+        ctx.fillStyle = 'rgba(90,60,40,0.3)';
+        ctx.fillRect(sx+4, sy+4, 6, 6);
+        ctx.fillRect(sx+18, sy+14, 8, 4);
+      } else {
+        ctx.fillStyle = '#1a1410';
+        ctx.fillRect(sx, sy, TILE, TILE);
+        if ((x+y) % 3 === 0) {
+          ctx.fillStyle = 'rgba(80,60,40,0.15)';
+          ctx.fillRect(sx+8, sy+8, 4, 4);
+        }
+      }
+    }
+  }
+
+  artifacts.forEach(a => {
+    if (a.taken) return;
+    const sx = a.x - camX;
+    const sy = a.y - camY;
+    if (sx < -30 || sx > W+30 || sy < -30 || sy > H+30) return;
+
+    const pulse = 0.7 + Math.sin(a.phase)*0.3;
+
+    const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, 30);
+    grad.addColorStop(0, `rgba(255,220,100,${pulse*0.6})`);
+    grad.addColorStop(1, 'rgba(255,220,100,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx-30, sy-30, 60, 60);
+
+    ctx.fillStyle = '#ffcc55';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 7, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#fff5cc';
+    ctx.beginPath();
+    ctx.arc(sx-2, sy-2, 3, 0, Math.PI*2);
+    ctx.fill();
+  });
+
+  if (door) {
+    const sx = door.x - camX;
+    const sy = door.y - camY;
+    const pulse = 0.5 + Math.sin(flicker*3)*0.5;
+
+    const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, 60);
+    grad.addColorStop(0, `rgba(255,240,150,${pulse*0.7})`);
+    grad.addColorStop(1, 'rgba(255,240,150,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx-60, sy-60, 120, 120);
+
+    ctx.fillStyle = '#6a4a30';
+    ctx.fillRect(sx-12, sy-18, 24, 36);
+    ctx.strokeStyle = '#3a2010';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx-12, sy-18, 24, 36);
+    ctx.fillStyle = '#d0a060';
+    ctx.beginPath();
+    ctx.arc(sx+7, sy, 2, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  const psx = player.x - camX;
+  const psy = player.y - camY;
+  ctx.fillStyle = '#5fa860';
+  ctx.beginPath();
+  ctx.arc(psx, psy, player.r, 0, Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(psx-3, psy-3, 2, 0, Math.PI*2);
+  ctx.arc(psx+3, psy-3, 2, 0, Math.PI*2);
+  ctx.fill();
+
+  enemies.forEach(e => {
+    if (!e.active) return;
+    const sx = e.x - camX;
+    const sy = e.y - camY;
+    const dist = Math.hypot(e.x - player.x, e.y - player.y);
+    if (dist > lightR + 50) return;
+
+    const visibility = Math.max(0, Math.min(1, 1 - (dist - lightR*0.5)/(lightR*0.7)));
+
+    ctx.fillStyle = `rgba(120,30,30,${0.7 + visibility*0.3})`;
+    ctx.beginPath();
+    ctx.arc(sx, sy, e.r, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(255,200,50,${visibility})`;
+    ctx.beginPath();
+    ctx.arc(sx-4, sy-2, 2, 0, Math.PI*2);
+    ctx.arc(sx+4, sy-2, 2, 0, Math.PI*2);
+    ctx.fill();
+  });
+
+  const darkGrad = ctx.createRadialGradient(psx, psy, lightR*0.3, psx, psy, lightR);
+  darkGrad.addColorStop(0, 'rgba(0,0,0,0)');
+  darkGrad.addColorStop(0.6, 'rgba(0,0,0,0.5)');
+  darkGrad.addColorStop(1, 'rgba(0,0,0,0.95)');
+  ctx.fillStyle = darkGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  drawMinimap();
+}
+
+// === МИНИ-КАРТА ===
+const miniCanvas = document.getElementById('minimap');
+const miniCtx = miniCanvas.getContext('2d');
+
+function drawMinimap() {
+  const size = miniCanvas.width;
+  const scale = size / Math.max(MAP_W, MAP_H);
+
+  miniCtx.fillStyle = '#000';
+  miniCtx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < MAP_H; y++) {
+    for (let x = 0; x < MAP_W; x++) {
+      const t = mapStr[y][x];
+      miniCtx.fillStyle = (t === '#') ? '#5a4030' : '#1a1410';
+      miniCtx.fillRect(x*scale, y*scale, Math.ceil(scale), Math.ceil(scale));
+    }
+  }
+
+  artifacts.forEach(a => {
+    if (a.taken) return;
+    const mx = (a.x/TILE)*scale;
+    const my = (a.y/TILE)*scale;
+    miniCtx.fillStyle = '#ffcc55';
+    miniCtx.fillRect(mx-1.5, my-1.5, 3, 3);
+  });
+
+  if (door) {
+    const mx = (door.x/TILE)*scale;
+    const my = (door.y/TILE)*scale;
+    const pulse = 0.5 + Math.sin(flicker*3)*0.5;
+    miniCtx.fillStyle = `rgba(255,240,150,${0.6+pulse*0.4})`;
+    miniCtx.fillRect(mx-2.5, my-2.5, 5, 5);
+  }
+
+  const ppx = (player.x/TILE)*scale;
+  const ppy = (player.y/TILE)*scale;
+  miniCtx.fillStyle = '#5fff80';
+  miniCtx.beginPath();
+  miniCtx.arc(ppx, ppy, 2.5, 0, Math.PI*2);
+  miniCtx.fill();
+
+  enemies.forEach(e => {
+    if (!e.active) return;
+    const dist = Math.hypot(e.x-player.x, e.y-player.y);
+    if (dist < 250) {
+      const ex = (e.x/TILE)*scale;
+      const ey = (e.y/TILE)*scale;
+      miniCtx.fillStyle = '#ff3030';
+      miniCtx.beginPath();
+      miniCtx.arc(ex, ey, 2, 0, Math.PI*2);
+      miniCtx.fill();
+    }
+  });
+}
+
+// === ДЖОЙСТИК (Pointer Events) ===
+const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+if (isTouchDevice) {
+  document.getElementById('touch-controls').classList.add('show');
+
+  const joystick = document.getElementById('joystick');
+  const knob = document.getElementById('joystick-knob');
+  let joyPointerId = null;
+  let joyCX = 0, joyCY = 0;
+  const maxDist = 55;
+  const dead = 0.18;
+
+  function setKnob(dx, dy) {
+    knob.style.transform = `translate3d(${dx}px,${dy}px,0)`;
+  }
+
+  function onDown(e) {
+    if (joyPointerId !== null) return;
+    e.preventDefault();
+    const r = joystick.getBoundingClientRect();
+    joyCX = r.left + r.width/2;
+    joyCY = r.top + r.height/2;
+    joyPointerId = e.pointerId;
+    try { joystick.setPointerCapture(e.pointerId); } catch(_) {}
+    onMove(e);
+  }
+  function onMove(e) {
+    if (e.pointerId !== joyPointerId) return;
+    e.preventDefault();
+    let dx = e.clientX - joyCX;
+    let dy = e.clientY - joyCY;
+    const d = Math.hypot(dx, dy);
+    if (d > maxDist) { dx = dx/d*maxDist; dy = dy/d*maxDist; }
+    setKnob(dx, dy);
+
+    let nx = dx / maxDist;
+    let ny = dy / maxDist;
+    const mag = Math.hypot(nx, ny);
+    if (mag < dead) {
+      joyAnalog.active = false;
+      joyAnalog.x = 0;
+      joyAnalog.y = 0;
+    } else {
+      const k = (mag - dead) / (1 - dead);
+      const inv = k / mag;
+      joyAnalog.active = true;
+      joyAnalog.x = nx * inv;
+      joyAnalog.y = ny * inv;
+    }
+  }
+  function onUp(e) {
+    if (e.pointerId !== joyPointerId) return;
+    e.preventDefault();
+    try { joystick.releasePointerCapture(e.pointerId); } catch(_) {}
+    joyPointerId = null;
+    setKnob(0, 0);
+    joyAnalog.active = false;
+    joyAnalog.x = 0;
+    joyAnalog.y = 0;
+  }
+
+  joystick.addEventListener('pointerdown',   onDown, {passive:false});
+  joystick.addEventListener('pointermove',   onMove, {passive:false});
+  joystick.addEventListener('pointerup',     onUp,   {passive:false});
+  joystick.addEventListener('pointercancel', onUp,   {passive:false});
+  joystick.addEventListener('lostpointercapture', () => {
+    joyPointerId = null;
+    setKnob(0, 0);
+    joyAnalog.active = false;
+    joyAnalog.x = 0;
+    joyAnalog.y = 0;
+  });
+}
+
+// === КНОПКИ ===
+function bindBtn(id, handler) {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  let lock = false;
+  const fire = (e) => {
+    if (e) e.preventDefault();
+    if (lock) return;
+    lock = true;
+    setTimeout(() => { lock = false; }, 400);
+    initAudio();
+    handler();
+  };
+  btn.addEventListener('pointerup', fire);
+  btn.addEventListener('click', fire);
+}
+bindBtn('startBtn',   startGame);
+bindBtn('respawnBtn', respawn);
+
+// === БЛОКИРОВКА СКРОЛЛА ВО ВРЕМЯ ИГРЫ ===
+document.addEventListener('touchmove', (e) => {
+  if (state !== 'playing') return;
+  const t = e.target;
+  if (t === canvas || (t && t.closest && t.closest('#joystick'))) {
+    e.preventDefault();
+  }
+}, {passive: false});
+
+// === ГЛАВНЫЙ ЦИКЛ ===
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+})();
+</script>
+
+</body>
+</html>
